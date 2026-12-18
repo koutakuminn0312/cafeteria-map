@@ -1,0 +1,2290 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>食堂混雑確認アプリ｜リアルタイム座席状況</title>
+  <style>
+    /* =====================================================================
+       全体デザイン・カラー設計：「ウォームクリーム × ソフトテラコッタ」で統一
+       - 外部CSSフレームワーク不使用・標準CSSと明示的HEXカラーのみ
+       - ステータス色（緑・黄・赤）は混雑度・座席状況・グラフバーにのみ限定使用
+       ===================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+    }
+
+    body {
+      background: linear-gradient(180deg, #FDF5EC 0%, #FFFBF6 100%);
+      background-attachment: fixed;
+      color: #3A2E25;
+      padding: 14px 10px 36px;
+      display: flex;
+      justify-content: center;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* 共通メインカード */
+    .card {
+      background-color: #FFFFFF;
+      border: 1px solid #EDE0D0;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 3px 12px rgba(92, 68, 48, 0.05);
+    }
+
+    /* 共通セクション見出し */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: #3A2E25;
+    }
+
+    .section-title::before {
+      content: "";
+      display: inline-block;
+      width: 4px;
+      height: 16px;
+      border-radius: 999px;
+      background-color: #C9733F;
+      flex-shrink: 0;
+    }
+
+    .section-sub-pill {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #7A6A5B;
+      background-color: #FAF2E8;
+      border: 1px solid #E8D8C6;
+      padding: 2px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .section-desc {
+      font-size: 0.72rem;
+      color: #7A6A5B;
+      margin-top: 4px;
+    }
+
+    /* =====================================================================
+       1. 最上部ヘッダーカード
+       ===================================================================== */
+    .header-card {
+      background: linear-gradient(135deg, #FFF7EE 0%, #FBECE0 100%);
+      border: 1px solid #E8D8C6;
+      text-align: center;
+    }
+
+    .header-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .header-title {
+      font-size: 1.45rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      color: #3A2E25;
+      line-height: 1.25;
+    }
+
+    .header-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .business-hours {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background-color: #FAF2E8;
+      border: 1px solid #E5BFA0;
+      font-size: 0.75rem;
+      font-weight: 800;
+      color: #9A5226;
+      white-space: nowrap;
+    }
+
+    .mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.71rem;
+      font-weight: 700;
+      background-color: #FFFFFF;
+      border: 1px solid #E8D8C6;
+      color: #7A6A5B;
+      white-space: nowrap;
+    }
+
+    .mode-badge.live {
+      background-color: #EEF9F1;
+      border-color: #BFE3CA;
+      color: #3F7D56;
+    }
+
+    .mode-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: #C9733F;
+    }
+
+    .mode-badge.live .mode-dot {
+      background-color: #8FD1A5;
+    }
+
+    /* 共通ステータスバッジ（淡いパステルカラー） */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      white-space: nowrap;
+      border: 1.5px solid transparent;
+    }
+
+    .status-badge.badge-green,
+    .status-badge[data-status="green"] {
+      background-color: #EEF9F1;
+      border-color: #BFE3CA;
+      color: #3F7D56;
+    }
+
+    .status-badge.badge-yellow,
+    .status-badge[data-status="yellow"] {
+      background-color: #FDF6E3;
+      border-color: #EFE0AF;
+      color: #8A6520;
+    }
+
+    .status-badge.badge-red,
+    .status-badge[data-status="red"] {
+      background-color: #FBECEC;
+      border-color: #EDC8C8;
+      color: #9E4F4F;
+    }
+
+    /* =====================================================================
+       2. 上部 空席数・混雑度サマリーカード（バー・メーター一切なし）
+       ===================================================================== */
+    .overall-box {
+      background-color: #FAF2E8;
+      border: 1px solid #E8D8C6;
+      border-radius: 14px;
+      padding: 14px 12px;
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .overall-label {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: #7A6A5B;
+    }
+
+    .overall-number {
+      font-size: 2rem;
+      font-weight: 900;
+      color: #3A2E25;
+      margin: 2px 0 7px;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+
+    .overall-number small {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #7A6A5B;
+    }
+
+    .overall-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .rate-pill {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #7A6A5B;
+      background-color: #FFFFFF;
+      border: 1px solid #E8D8C6;
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .area-box {
+      background-color: #FAF2E8;
+      border: 1px solid #E8D8C6;
+      border-radius: 14px;
+      padding: 12px 10px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .area-title {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #3A2E25;
+    }
+
+    .area-number {
+      font-size: 1.55rem;
+      font-weight: 900;
+      color: #3A2E25;
+      line-height: 1.15;
+    }
+
+    .area-number small {
+      font-size: 0.9rem;
+      font-weight: 800;
+      color: #7A6A5B;
+    }
+
+    .area-rate {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #7A6A5B;
+    }
+
+    /* =====================================================================
+       表示切替タブバー（食堂マップ・食堂メニュー・混雑予想）
+       ===================================================================== */
+    .view-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 4px;
+      background-color: #FAF2E8;
+      border: 1px solid #E8D8C6;
+      border-radius: 14px;
+      box-shadow: 0 2px 8px rgba(92, 68, 48, 0.05);
+    }
+
+    button.view-tab {
+      appearance: none;
+      -webkit-appearance: none;
+      padding: 10px 6px;
+      min-height: 42px;
+      border: none;
+      border-radius: 10px;
+      background-color: transparent;
+      color: #7A6A5B;
+      font-size: 0.82rem;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    button.view-tab:hover {
+      background-color: #F2E2D0;
+      color: #3A2E25;
+    }
+
+    button.view-tab.active {
+      background-color: #C9733F;
+      color: #FFFFFF;
+      box-shadow: 0 2px 6px rgba(201, 115, 63, 0.25);
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    /* =====================================================================
+       3. 食堂シートマップカード（全128席・淡いパステルHEXカラー）
+       ===================================================================== */
+    .legend-block {
+      display: flex;
+      justify-content: center;
+      margin: 10px 0 12px;
+      padding: 8px 10px;
+      background-color: #FAF2E8;
+      border: 1px solid #E8D8C6;
+      border-radius: 11px;
+      font-size: 0.71rem;
+      font-weight: 700;
+      color: #3A2E25;
+    }
+
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px 12px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .legend-circle {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+    }
+
+    .legend-circle.l-green {
+      background-color: #EEF9F1;
+      border: 1.5px solid #BFE3CA;
+    }
+
+    .legend-circle.l-yellow {
+      background-color: #FDF6E3;
+      border: 1.5px solid #EFE0AF;
+    }
+
+    .legend-circle.l-red {
+      background-color: #FBECEC;
+      border: 1.5px solid #EDC8C8;
+    }
+
+    .room-scroll {
+      overflow-x: auto;
+      padding-bottom: 14px;
+    }
+
+    .room-box {
+      position: relative;
+      min-width: 318px;
+      background-color: #FFFFFF;
+      border-top: 2.5px solid #6E5242;
+      border-left: 2.5px solid #6E5242;
+      border-right: 2.5px solid #6E5242;
+      border-bottom: none;
+      border-radius: 4px 4px 0 0;
+      padding: 10px 8px 18px;
+    }
+
+    /* 下辺の壁と開口部（右下から少し真ん中寄り） */
+    .wall-bottom-left {
+      position: absolute;
+      left: -2.5px;
+      bottom: 0;
+      width: calc(57% + 2.5px);
+      height: 2.5px;
+      background-color: #6E5242;
+    }
+
+    .wall-bottom-right {
+      position: absolute;
+      right: -2.5px;
+      bottom: 0;
+      width: calc(21% + 2.5px);
+      height: 2.5px;
+      background-color: #6E5242;
+    }
+
+    .entrance-tag {
+      position: absolute;
+      left: 68%;
+      bottom: -11px;
+      transform: translateX(-50%);
+      background-color: #FAF2E8;
+      border: 1.5px solid #6E5242;
+      color: #3A2E25;
+      font-size: 0.65rem;
+      font-weight: 800;
+      padding: 2px 10px;
+      border-radius: 5px;
+      white-space: nowrap;
+      box-shadow: 0 1px 3px rgba(110, 82, 66, 0.12);
+    }
+
+    /* カウンター席（1人用・10席横1列・左寄せ） */
+    .counter-label {
+      font-size: 0.66rem;
+      font-weight: 800;
+      color: #3A2E25;
+      margin-bottom: 4px;
+    }
+
+    .counter-row {
+      width: 74%;
+      max-width: 100%;
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 2px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 400px) {
+      .counter-row {
+        width: 86%;
+      }
+    }
+
+    button.counter-seat {
+      appearance: none;
+      -webkit-appearance: none;
+      border-radius: 6px;
+      min-height: 30px;
+      padding: 4px 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+
+    button.counter-seat:active {
+      transform: scale(0.92);
+    }
+
+    button.counter-seat.status-green,
+    button.counter-seat[data-status="green"] {
+      background-color: #EEF9F1;
+      border: 2px solid #BFE3CA;
+      color: #3F7D56;
+    }
+
+    button.counter-seat.status-red,
+    button.counter-seat[data-status="red"] {
+      background-color: #FBECEC;
+      border: 2px solid #EDC8C8;
+      color: #9E4F4F;
+    }
+
+    .c-num {
+      font-size: 0.72rem;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    /* A〜C列：横向きテーブル */
+    .horizontal-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr 0.74fr;
+      gap: 8px 5px;
+      margin-bottom: 14px;
+      align-items: stretch;
+    }
+
+    button.table-card {
+      appearance: none;
+      -webkit-appearance: none;
+      border-radius: 8px;
+      cursor: pointer;
+      width: 100%;
+      transition: transform 0.1s ease;
+    }
+
+    button.table-card:active {
+      transform: scale(0.95);
+    }
+
+    button.table-card.status-green,
+    button.table-card[data-status="green"] {
+      background-color: #EEF9F1;
+      border: 2px solid #BFE3CA;
+      color: #3F7D56;
+    }
+
+    button.table-card.status-yellow,
+    button.table-card[data-status="yellow"] {
+      background-color: #FDF6E3;
+      border: 2px solid #EFE0AF;
+      color: #8A6520;
+    }
+
+    button.table-card.status-red,
+    button.table-card[data-status="red"] {
+      background-color: #FBECEC;
+      border: 2px solid #EDC8C8;
+      color: #9E4F4F;
+    }
+
+    button.table-card.status-green .vacant-num,
+    button.table-card[data-status="green"] .vacant-num {
+      color: #3F7D56;
+    }
+
+    button.table-card.status-yellow .vacant-num,
+    button.table-card[data-status="yellow"] .vacant-num {
+      color: #8A6520;
+    }
+
+    button.table-card.status-red .vacant-num,
+    button.table-card[data-status="red"] .vacant-num {
+      color: #9E4F4F;
+    }
+
+    button.table-h {
+      padding: 6px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-height: 58px;
+    }
+
+    .t-label-h {
+      font-size: 0.56rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      line-height: 1.1;
+    }
+
+    .t-vacant-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 1px;
+      line-height: 1;
+    }
+
+    .t-vacant-sub {
+      font-size: 0.54rem;
+      font-weight: 700;
+    }
+
+    .vacant-num {
+      font-size: 1.24rem;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    /* C列の柱「×」と「箸」 */
+    .c-extra-cell {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 4px;
+      padding-left: 2px;
+      align-self: center;
+    }
+
+    .pillar-box {
+      width: 20px;
+      height: 20px;
+      border: 1.5px solid #6E5242;
+      background-color: #FAF2E8;
+      color: #3A2E25;
+      font-size: 0.72rem;
+      font-weight: 800;
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .hashi-box {
+      border: 1.5px solid #8C7360;
+      background-color: #FFFFFF;
+      color: #3A2E25;
+      font-size: 0.64rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 3px;
+      white-space: nowrap;
+    }
+
+    /* D〜E列：縦向きテーブル（左寄せ4卓×2列） */
+    .vertical-zone {
+      width: 68%;
+      max-width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    @media (max-width: 390px) {
+      .vertical-zone {
+        width: 74%;
+      }
+    }
+
+    .vertical-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    button.table-v {
+      padding: 6px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 76px;
+    }
+
+    .v-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      width: 100%;
+    }
+
+    .v-id {
+      font-size: 0.76rem;
+      font-weight: 900;
+      line-height: 1.1;
+    }
+
+    .v-cap {
+      font-size: 0.55rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .v-vacant-lbl {
+      font-size: 0.52rem;
+      font-weight: 700;
+      margin-top: 2px;
+      line-height: 1;
+    }
+
+    /* 手動テスト操作ボタン */
+    .demo-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    button.btn-ctrl {
+      appearance: none;
+      -webkit-appearance: none;
+      padding: 9px 6px;
+      border-radius: 10px;
+      border: 1px solid #E8D8C6;
+      background-color: #FAF2E8;
+      color: #3A2E25;
+      font-size: 0.71rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    button.btn-ctrl:hover {
+      background-color: #F2E2D0;
+      border-color: #D9B899;
+    }
+
+    button.btn-ctrl.btn-primary {
+      background-color: #F9E8DA;
+      border-color: #C9733F;
+      color: #9A5226;
+    }
+
+    button.btn-ctrl.btn-primary:hover {
+      background-color: #F3D9C3;
+    }
+
+    /* =====================================================================
+       詳細モーダル（木目調テーブル）
+       ===================================================================== */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(58, 46, 37, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 1000;
+    }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 430px;
+      max-height: 92vh;
+      overflow-y: auto;
+      background-color: #FFFFFF;
+      border: 1px solid #EDE0D0;
+      border-radius: 20px;
+      padding-bottom: 18px;
+      box-shadow: 0 18px 40px rgba(58, 46, 37, 0.24);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 15px 18px 12px;
+      border-bottom: 1px solid #E8D8C6;
+      border-radius: 20px 20px 0 0;
+      background-color: #FAF2E8;
+    }
+
+    .modal-body {
+      padding: 12px 18px 0;
+    }
+
+    .modal-title {
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: #3A2E25;
+    }
+
+    .modal-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    button.modal-close {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 32px;
+      height: 32px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      border: 1px solid #E8D8C6;
+      background-color: #FFFFFF;
+      color: #3A2E25;
+      font-size: 1.15rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    button.modal-close:hover {
+      background-color: #F9E8DA;
+    }
+
+    .modal-stage {
+      background-color: #FAF2E8;
+      border: 1px solid #E8D8C6;
+      border-radius: 14px;
+      padding: 14px 10px;
+      margin: 4px 0 12px;
+    }
+
+    .dir-label {
+      text-align: center;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #7A6A5B;
+      margin: 3px 0;
+    }
+
+    .h-seat-row {
+      display: grid;
+      gap: 8px;
+    }
+
+    .h-seat-row.cols-3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .h-seat-row.cols-2 {
+      grid-template-columns: repeat(2, 1fr);
+      max-width: 74%;
+      margin: 0 auto;
+    }
+
+    .wood-bar-h {
+      height: 44px;
+      margin: 10px 4px;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #E2C3A1 0%, #D8B48E 100%);
+      border: 2px solid #BC9267;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: #5C4024;
+    }
+
+    .v-modal-grid {
+      display: grid;
+      grid-template-columns: 1fr 78px 1fr;
+      gap: 10px;
+      align-items: stretch;
+      margin: 6px 0;
+    }
+
+    .v-seat-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .wood-bar-v {
+      border-radius: 10px;
+      background: linear-gradient(90deg, #E2C3A1 0%, #D8B48E 100%);
+      border: 2px solid #BC9267;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      writing-mode: vertical-rl;
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: #5C4024;
+    }
+
+    button.seat-pill {
+      appearance: none;
+      -webkit-appearance: none;
+      border-radius: 11px;
+      padding: 9px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+    }
+
+    button.seat-pill.vacant,
+    button.seat-pill[data-seat="vacant"] {
+      background-color: #EEF9F1;
+      border: 2px solid #BFE3CA;
+      color: #3F7D56;
+    }
+
+    button.seat-pill.occupied,
+    button.seat-pill[data-seat="occupied"] {
+      background-color: #FBECEC;
+      border: 2px solid #EDC8C8;
+      color: #9E4F4F;
+    }
+
+    .seat-pill-id {
+      font-size: 0.72rem;
+      font-weight: 800;
+    }
+
+    .seat-pill-state {
+      font-size: 0.84rem;
+      font-weight: 900;
+    }
+
+    .modal-hint {
+      font-size: 0.7rem;
+      color: #7A6A5B;
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .modal-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* =====================================================================
+       4. 曜日・時間帯別の混雑予測グラフカード（鮮やかな3色を維持）
+       ===================================================================== */
+    .day-tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin: 10px 0 12px;
+    }
+
+    button.day-tab {
+      appearance: none;
+      -webkit-appearance: none;
+      padding: 7px 0;
+      border-radius: 9px;
+      border: 1px solid #E8D8C6;
+      background-color: #FAF2E8;
+      color: #3A2E25;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    button.day-tab:hover {
+      background-color: #F2E2D0;
+    }
+
+    button.day-tab.active {
+      background-color: #C9733F;
+      border-color: #C9733F;
+      color: #FFFFFF;
+    }
+
+    .chart-panel {
+      background-color: #FAF2E8;
+      border: 1px solid #E8D8C6;
+      border-radius: 14px;
+      padding: 12px 10px 10px;
+    }
+
+    .chart-bars {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      align-items: end;
+      height: 132px;
+      padding: 6px 6px 0;
+      border-bottom: 1px solid #DECBB8;
+    }
+
+    .bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+      gap: 4px;
+    }
+
+    .bar-pct {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #3A2E25;
+    }
+
+    .bar-rect {
+      width: 100%;
+      max-width: 44px;
+      border-radius: 6px 6px 0 0;
+      transition: height 0.35s ease;
+    }
+
+    .chart-times {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      text-align: center;
+      margin-top: 6px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #3A2E25;
+    }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #3A2E25;
+    }
+
+    .chart-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .chart-legend-box {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+    }
+
+    /* =====================================================================
+       5. 学食メニュー＆公式X案内カード
+       ===================================================================== */
+    .daily-guide-box {
+      margin: 10px 0 12px;
+      padding: 16px 15px 15px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #FFF4E8 0%, #FCEAD6 100%);
+      border: 1px solid #EFE3D5;
+      border-left: 4px solid #C9733F;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .daily-guide-pill {
+      display: inline-flex;
+      align-items: center;
+      align-self: flex-start;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background-color: #C9733F;
+      color: #FFFFFF;
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .daily-guide-title {
+      font-size: 1.02rem;
+      font-weight: 900;
+      color: #3A2E25;
+      line-height: 1.3;
+    }
+
+    .daily-guide-desc {
+      font-size: 0.74rem;
+      color: #7A6758;
+      line-height: 1.5;
+    }
+
+    .daily-guide-box .x-btn {
+      margin-top: 4px;
+    }
+
+    /* 通常メニュー（定番・一部表示＋残りを折りたたみ） */
+    .accordion-wrap {
+      margin-bottom: 0;
+      border: 1px solid #EFE3D5;
+      border-radius: 12px;
+      background-color: #FAF2E8;
+      overflow: hidden;
+    }
+
+    .accordion-head {
+      padding: 11px 14px;
+      background-color: #FAF2E8;
+      border-bottom: 1px solid #E8D8C6;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: #3A2E25;
+      font-size: 0.87rem;
+      font-weight: 800;
+    }
+
+    .accordion-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .accordion-count {
+      font-size: 0.69rem;
+      font-weight: 700;
+      color: #7A6A5B;
+      background-color: #FFFFFF;
+      border: 1px solid #E8D8C6;
+      padding: 1px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .accordion-body {
+      padding: 10px 10px 0;
+      background-color: #FAF2E8;
+    }
+
+    /* 全品が一部表示に収まる場合は下部に余白を確保 */
+    .accordion-body.no-toggle {
+      padding-bottom: 10px;
+    }
+
+    .menu-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .accordion-extra {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .accordion-extra.open {
+      display: flex;
+    }
+
+    button.accordion-toggle {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 100%;
+      min-height: 44px;
+      margin-top: 10px;
+      padding: 10px 14px;
+      background-color: #FAF2E8;
+      border: none;
+      border-top: 1px solid #E8D8C6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+      color: #9A5226;
+      font-size: 0.8rem;
+      font-weight: 800;
+      transition: background-color 0.15s ease;
+    }
+
+    button.accordion-toggle:hover {
+      background-color: #F2E2D0;
+    }
+
+    button.accordion-toggle[hidden] {
+      display: none;
+    }
+
+    .accordion-arrow {
+      display: inline-block;
+      font-size: 0.78rem;
+      color: #C9733F;
+      transition: transform 0.25s ease;
+      line-height: 1;
+    }
+
+    button.accordion-toggle[aria-expanded="true"] .accordion-arrow {
+      transform: rotate(180deg);
+    }
+
+    .menu-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 12px;
+      background-color: #FFFFFF;
+      border: 1px solid #EDE0D0;
+      border-left: 4px solid #C9733F;
+      border-radius: 9px;
+    }
+
+    .menu-name-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .menu-cat {
+      font-size: 0.64rem;
+      font-weight: 700;
+      color: #C9733F;
+    }
+
+    .menu-name {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #3A2E25;
+    }
+
+    .menu-price {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #9A5226;
+      white-space: nowrap;
+    }
+
+    /* 下部の公式Xリンクボタン */
+    .x-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      width: 100%;
+      padding: 13px 12px;
+      border-radius: 10px;
+      background-color: #3A2E25;
+      color: #FFFFFF;
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 800;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .x-btn:hover {
+      background-color: #2A2019;
+    }
+
+    .x-btn:active {
+      transform: scale(0.98);
+    }
+
+    /* =====================================================================
+       フッター
+       ===================================================================== */
+    .footer-area {
+      padding: 2px 6px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      text-align: center;
+    }
+
+    .footer-main {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #7A6A5B;
+    }
+
+    .footer-note {
+      font-size: 0.67rem;
+      color: #7A6A5B;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- 1. 最上部ヘッダーカード -->
+    <header class="card header-card">
+      <div class="header-inner">
+        <h1 class="header-title">食堂混雑確認アプリ</h1>
+        <div class="header-badges">
+          <div class="business-hours">営業時間 11:30~13:00</div>
+          <div class="mode-badge" id="modeBadge">
+            <span class="mode-dot"></span>
+            <span id="modeText">デモモード（手動テスト）</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. 上部 空席数・混雑度サマリーカード（バー・メーター一切なし） -->
+    <section class="card" aria-label="空席数と混雑度">
+      <div class="overall-box">
+        <div class="overall-label">全体の空き状況</div>
+        <div class="overall-number" id="overallNumber">空き -- <small>/ 128席</small></div>
+        <div class="overall-meta">
+          <span class="status-badge badge-green" data-status="green" id="overallBadge">--</span>
+          <span class="rate-pill" id="overallRate">混雑率 --%</span>
+        </div>
+      </div>
+
+      <div class="split-grid">
+        <div class="area-box">
+          <div class="area-title">カウンター席（1人用）</div>
+          <div class="area-number" id="counterNumber">-- <small>/ 10</small></div>
+          <span class="status-badge badge-green" data-status="green" id="counterBadge">--</span>
+          <div class="area-rate" id="counterRate">混雑率 --%</div>
+        </div>
+        <div class="area-box">
+          <div class="area-title">テーブル席（4〜6人用）</div>
+          <div class="area-number" id="tableNumber">-- <small>/ 118</small></div>
+          <span class="status-badge badge-green" data-status="green" id="tableBadge">--</span>
+          <div class="area-rate" id="tableRate">混雑率 --%</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 表示切替タブ（食堂マップ／食堂メニュー／混雑予想） -->
+    <nav class="view-tabs" id="viewTabs" role="tablist" aria-label="表示切替">
+      <button
+        type="button"
+        class="view-tab active"
+        id="tab-map"
+        role="tab"
+        aria-selected="true"
+        aria-controls="panel-map"
+        data-tab="map"
+      >食堂マップ</button>
+      <button
+        type="button"
+        class="view-tab"
+        id="tab-menu"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-menu"
+        data-tab="menu"
+        tabindex="-1"
+      >食堂メニュー</button>
+      <button
+        type="button"
+        class="view-tab"
+        id="tab-forecast"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-forecast"
+        data-tab="forecast"
+        tabindex="-1"
+      >混雑予想</button>
+    </nav>
+
+    <!-- 3. 食堂シートマップカード（全128席・提供カウンターとレジは非表示） -->
+    <section class="card tab-panel active" id="panel-map" role="tabpanel" aria-labelledby="tab-map">
+      <div class="section-title">食堂シートマップ</div>
+      <div class="section-desc">テーブルをタップすると個別席の空き状況と並び席を確認できます。カウンター席は直接タップで切替できます。</div>
+
+      <div class="legend-block">
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-circle l-green"></span>空席多め（カウンター空席）</span>
+          <span class="legend-item"><span class="legend-circle l-yellow"></span>空席少なめ</span>
+          <span class="legend-item"><span class="legend-circle l-red"></span>ほぼ満席（カウンター在席）</span>
+        </div>
+      </div>
+
+      <div class="room-scroll">
+        <div class="room-box">
+          <!-- 上段左寄せ：1人用カウンター席 1〜10番 -->
+          <div class="counter-label">カウンター席（1人用・10席）</div>
+          <div class="counter-row" id="counterRow"></div>
+
+          <!-- A〜C列：横向きテーブル + 柱「×」 + 「箸」 -->
+          <div class="horizontal-grid" id="horizontalGrid"></div>
+
+          <!-- D〜E列：縦向きテーブル（左寄せ4卓×2列） -->
+          <div class="vertical-zone">
+            <div class="vertical-row" id="rowD"></div>
+            <div class="vertical-row" id="rowE"></div>
+          </div>
+
+          <!-- 下辺の壁と出入口（右下から少し真ん中寄り） -->
+          <div class="wall-bottom-left"></div>
+          <div class="wall-bottom-right"></div>
+          <div class="entrance-tag">出入口</div>
+        </div>
+      </div>
+
+      <!-- 手動テストボタン（完全手動デモモード） -->
+      <div class="demo-controls" id="demoControls">
+        <button type="button" class="btn-ctrl btn-primary" onclick="applyRandomSample()">ランダム配置テスト</button>
+        <button type="button" class="btn-ctrl" onclick="setAllSeats(false)">全席を空席に戻す</button>
+        <button type="button" class="btn-ctrl" onclick="setAllSeats(true)">全席を満席にする</button>
+      </div>
+    </section>
+
+    <!-- 4. 曜日・時間帯別の混雑予測グラフカード -->
+    <section class="card tab-panel" id="panel-forecast" role="tabpanel" aria-labelledby="tab-forecast">
+      <div class="section-head">
+        <div class="section-title">曜日・時間帯別の混雑予測</div>
+        <span class="section-sub-pill">過去データ予測</span>
+      </div>
+
+      <div class="day-tabs" id="dayTabs">
+        <button type="button" class="day-tab active" data-day="mon">月</button>
+        <button type="button" class="day-tab" data-day="tue">火</button>
+        <button type="button" class="day-tab" data-day="wed">水</button>
+        <button type="button" class="day-tab" data-day="thu">木</button>
+        <button type="button" class="day-tab" data-day="fri">金</button>
+      </div>
+
+      <div class="chart-panel">
+        <div class="chart-bars" id="chartBars"></div>
+        <div class="chart-times">
+          <span>11:30</span><span>12:00</span><span>12:30</span><span>13:00</span>
+        </div>
+        <div class="chart-legend">
+          <span class="chart-legend-item"><span class="chart-legend-box" style="background-color: #22C55E;"></span>空き</span>
+          <span class="chart-legend-item"><span class="chart-legend-box" style="background-color: #F59E0B;"></span>やや混雑</span>
+          <span class="chart-legend-item"><span class="chart-legend-box" style="background-color: #EF4444;"></span>混雑</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. 学食メニュー＆公式X案内カード -->
+    <section class="card tab-panel" id="panel-menu" role="tabpanel" aria-labelledby="tab-menu">
+      <div class="section-head">
+        <div class="section-title">学食メニュー</div>
+      </div>
+
+      <!-- 日替わりメニュー案内ボックス（公式Xリンクボタンを直下に1つ配置） -->
+      <div class="daily-guide-box">
+        <span class="daily-guide-pill">本日の日替わりメニュー</span>
+        <div class="daily-guide-title">日替わりメニューはこちらから</div>
+        <p class="daily-guide-desc">本日の日替わり2種や最新の売切情報は、学食公式Xで確認できます。</p>
+        <a class="x-btn" id="xLinkBtn" href="https://x.com/inkare_natori" target="_blank" rel="noopener noreferrer">
+          <span id="xLinkBtnText">𝕏 学食公式X（@inkare_natori）を見る</span>
+        </a>
+      </div>
+
+      <!-- 通常メニュー（定番・一部表示し、逆三角タップで全品表示／折りたたみ） -->
+      <div class="accordion-wrap">
+        <div class="accordion-head">
+          <span class="accordion-title-group">
+            <span>通常メニュー（定番）</span>
+            <span class="accordion-count" id="regularMenuCount"></span>
+          </span>
+        </div>
+        <div class="accordion-body" id="regularMenuBody">
+          <!-- 初期状態で表示される一部メニュー -->
+          <div class="menu-list" id="regularMenuList"></div>
+          <!-- 逆三角ボタンで開閉される残りのメニュー -->
+          <div class="accordion-extra" id="regularMenuExtraPanel"></div>
+        </div>
+        <button
+          type="button"
+          class="accordion-toggle"
+          id="regularMenuToggle"
+          aria-expanded="false"
+          aria-controls="regularMenuExtraPanel"
+          onclick="toggleRegularMenu()"
+        >
+          <span id="regularMenuToggleText">すべて表示</span>
+          <span class="accordion-arrow" aria-hidden="true">▼</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- フッター -->
+    <footer class="footer-area">
+      <div class="footer-main">食堂混雑確認アプリ | 営業時間 11:30〜13:00</div>
+      <div class="footer-note">※座席状態はサンプルデータです。カメラ検知システム接続後、実際の状態に置き換えます。</div>
+    </footer>
+  </div>
+
+  <!-- テーブル詳細モーダル（木目調テーブル） -->
+  <div class="modal-overlay" id="seatModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="modalTitle">テーブル詳細</div>
+          <div class="modal-badges" id="modalBadges"></div>
+        </div>
+        <button type="button" class="modal-close" onclick="closeModal()" aria-label="閉じる">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-stage" id="modalStage"></div>
+        <div class="modal-hint" id="modalHint"></div>
+        <div class="modal-actions" id="modalActions"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // ★ 編集エリア（ここを書き換えるだけで簡単に運用・更新できます）
+    // =========================================================================
+    const CAFETERIA_X_URL = "https://x.com/inkare_natori";
+    const CAFETERIA_X_HANDLE = "inkare_natori";
+
+    const REGULAR_MENU = [
+      { category: "カレー", name: "カツカレー", price: "¥450" },
+      { category: "麺類", name: "醤油ラーメン", price: "¥380" },
+      { category: "麺類", name: "かけうどん", price: "¥300" },
+      { category: "定食", name: "唐揚げ定食", price: "¥480" },
+      { category: "パスタ", name: "ミートソースパスタ", price: "¥420" },
+      { category: "サイド", name: "ミニサラダ", price: "¥100" }
+    ];
+
+    // 通常メニューで初期表示する件数（残りは逆三角ボタンで開閉）
+    const REGULAR_MENU_PREVIEW_COUNT = 2;
+
+    const YOLO_INTERVAL_MS = 1000;
+    const FIREBASE_DB_URL = ""; // 空の間は完全手動デモモード（自動更新タイマーなし）
+
+    // 曜日・時間帯別の混雑予測データ（11:30 / 12:00 / 12:30 / 13:00）
+    const FORECAST_DATA = {
+      mon: [45, 92, 95, 35],
+      tue: [40, 88, 90, 30],
+      wed: [50, 96, 98, 40],
+      thu: [38, 85, 88, 28],
+      fri: [48, 90, 86, 32]
+    };
+
+    // =========================================================================
+    // 座席データ定義（全128席 = カウンター10 + 6人席×19卓 + 4人席×1卓）
+    // =========================================================================
+    const COUNTER_TOTAL = 10;
+    const TABLE_TOTAL = 118;
+    const TOTAL_SEATS = COUNTER_TOTAL + TABLE_TOTAL;
+
+    const TABLES = [
+      { id: "A1", cap: 6, orient: "h" },
+      { id: "A2", cap: 6, orient: "h" },
+      { id: "A3", cap: 6, orient: "h" },
+      { id: "A4", cap: 6, orient: "h" },
+      { id: "A5", cap: 4, orient: "h" },
+      { id: "B1", cap: 6, orient: "h" },
+      { id: "B2", cap: 6, orient: "h" },
+      { id: "B3", cap: 6, orient: "h" },
+      { id: "B4", cap: 6, orient: "h" },
+      { id: "C1", cap: 6, orient: "h" },
+      { id: "C2", cap: 6, orient: "h" },
+      { id: "C3", cap: 6, orient: "h" },
+      { id: "D1", cap: 6, orient: "v" },
+      { id: "D2", cap: 6, orient: "v" },
+      { id: "D3", cap: 6, orient: "v" },
+      { id: "D4", cap: 6, orient: "v" },
+      { id: "E1", cap: 6, orient: "v" },
+      { id: "E2", cap: 6, orient: "v" },
+      { id: "E3", cap: 6, orient: "v" },
+      { id: "E4", cap: 6, orient: "v" }
+    ];
+
+    const TABLE_MAP = {};
+    TABLES.forEach(t => { TABLE_MAP[t.id] = t; });
+
+    // seatState[key]: true = 在席（赤）, false = 空席（緑）
+    const seatState = {};
+    let activeTableId = null;
+
+    function loadInitialSample() {
+      const counterSample = [0, 1, 0, 0, 1, 0, 1, 0, 0, 1];
+      for (let i = 1; i <= COUNTER_TOTAL; i++) {
+        seatState[String(i)] = Boolean(counterSample[i - 1]);
+      }
+
+      // 初回表示で緑・黄・赤の3色がひと目で確認できるサンプル配置
+      const tableSamples = {
+        A1: [0, 0, 0, 0, 0, 0], // 空き6（緑）
+        A2: [1, 0, 1, 0, 1, 0], // 空き3（緑）
+        A3: [0, 0, 0, 1, 0, 0], // 空き5（緑）
+        A4: [1, 1, 1, 1, 1, 0], // 空き1（黄）
+        A5: [0, 1, 1, 0],       // 空き2（緑）
+        B1: [1, 0, 0, 0, 1, 0], // 空き4（緑）
+        B2: [0, 0, 0, 0, 0, 0], // 空き6（緑）
+        B3: [1, 1, 0, 1, 0, 1], // 空き2（黄）
+        B4: [1, 1, 1, 1, 1, 1], // 空き0（赤）
+        C1: [0, 1, 0, 1, 1, 0], // 空き3（緑）
+        C2: [0, 0, 1, 0, 0, 0], // 空き5（緑）
+        C3: [1, 0, 0, 0, 1, 0], // 空き4（緑）
+        D1: [0, 0, 0, 0, 0, 0], // 空き6（緑）
+        D2: [1, 1, 1, 0, 1, 0], // 空き2（黄）
+        D3: [1, 1, 1, 1, 0, 1], // 空き1（黄）
+        D4: [0, 1, 0, 0, 1, 0], // 空き4（緑）
+        E1: [1, 0, 1, 0, 0, 1], // 空き3（緑）
+        E2: [0, 0, 0, 0, 0, 0], // 空き6（緑）
+        E3: [1, 1, 1, 1, 1, 1], // 空き0（赤）
+        E4: [0, 0, 0, 0, 1, 0]  // 空き5（緑）
+      };
+
+      TABLES.forEach(t => {
+        const arr = tableSamples[t.id] || [];
+        for (let i = 1; i <= t.cap; i++) {
+          seatState[`${t.id}-${i}`] = Boolean(arr[i - 1]);
+        }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // ステータス判定ヘルパー
+    // -------------------------------------------------------------------------
+    function getOccupancyMeta(occRate) {
+      if (occRate >= 80) return { status: "red", label: "混雑" };
+      if (occRate >= 50) return { status: "yellow", label: "やや混雑" };
+      return { status: "green", label: "空席あり" };
+    }
+
+    function getTableStatus(vacant, cap) {
+      if (vacant <= 0) return "red";
+      if (vacant / cap >= 0.5) return "green";
+      return "yellow";
+    }
+
+    function getTableVacantCount(tableId) {
+      const t = TABLE_MAP[tableId];
+      if (!t) return 0;
+      let vacant = 0;
+      for (let i = 1; i <= t.cap; i++) {
+        if (!seatState[`${tableId}-${i}`]) vacant++;
+      }
+      return vacant;
+    }
+
+    function getMaxConsecutiveVacant(tableId) {
+      const t = TABLE_MAP[tableId];
+      if (!t) return 0;
+      const half = t.cap / 2;
+      let maxRun = 0;
+
+      // 片側（1..half）と反対側（half+1..cap）それぞれの最大連続空席数を調べる
+      const ranges = [
+        [1, half],
+        [half + 1, t.cap]
+      ];
+      ranges.forEach(([start, end]) => {
+        let run = 0;
+        for (let i = start; i <= end; i++) {
+          if (!seatState[`${tableId}-${i}`]) {
+            run++;
+            if (run > maxRun) maxRun = run;
+          } else {
+            run = 0;
+          }
+        }
+      });
+      return maxRun;
+    }
+
+    function applyStatusBadge(el, meta) {
+      if (!el) return;
+      el.classList.remove("badge-green", "badge-yellow", "badge-red");
+      el.classList.add(`badge-${meta.status}`);
+      el.setAttribute("data-status", meta.status);
+      el.textContent = meta.label;
+    }
+
+    // -------------------------------------------------------------------------
+    // 上部サマリー＆座席マップ描画
+    // -------------------------------------------------------------------------
+    function updateSummary() {
+      let counterVacant = 0;
+      for (let i = 1; i <= COUNTER_TOTAL; i++) {
+        if (!seatState[String(i)]) counterVacant++;
+      }
+
+      let tableVacant = 0;
+      TABLES.forEach(t => {
+        tableVacant += getTableVacantCount(t.id);
+      });
+
+      const overallVacant = counterVacant + tableVacant;
+      const overallRate = Math.round(((TOTAL_SEATS - overallVacant) / TOTAL_SEATS) * 100);
+      const counterRate = Math.round(((COUNTER_TOTAL - counterVacant) / COUNTER_TOTAL) * 100);
+      const tableRate = Math.round(((TABLE_TOTAL - tableVacant) / TABLE_TOTAL) * 100);
+
+      const overallNumEl = document.getElementById("overallNumber");
+      overallNumEl.innerHTML = `空き ${overallVacant} <small>/ ${TOTAL_SEATS}席</small>`;
+      applyStatusBadge(document.getElementById("overallBadge"), getOccupancyMeta(overallRate));
+      document.getElementById("overallRate").textContent = `混雑率 ${overallRate}%`;
+
+      document.getElementById("counterNumber").innerHTML = `${counterVacant} <small>/ ${COUNTER_TOTAL}</small>`;
+      applyStatusBadge(document.getElementById("counterBadge"), getOccupancyMeta(counterRate));
+      document.getElementById("counterRate").textContent = `混雑率 ${counterRate}%`;
+
+      document.getElementById("tableNumber").innerHTML = `${tableVacant} <small>/ ${TABLE_TOTAL}</small>`;
+      applyStatusBadge(document.getElementById("tableBadge"), getOccupancyMeta(tableRate));
+      document.getElementById("tableRate").textContent = `混雑率 ${tableRate}%`;
+    }
+
+    function renderCounter() {
+      const container = document.getElementById("counterRow");
+      container.innerHTML = "";
+
+      for (let i = 1; i <= COUNTER_TOTAL; i++) {
+        const key = String(i);
+        const isOccupied = Boolean(seatState[key]);
+        const status = isOccupied ? "red" : "green";
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `counter-seat status-${status}`;
+        btn.setAttribute("data-status", status);
+        btn.setAttribute("aria-label", `カウンター${i}番 ${isOccupied ? "在席" : "空席"}`);
+
+        const num = document.createElement("span");
+        num.className = "c-num";
+        num.textContent = String(i);
+        btn.appendChild(num);
+
+        btn.addEventListener("click", () => {
+          if (FIREBASE_DB_URL) return;
+          seatState[key] = !seatState[key];
+          updateAll();
+        });
+
+        container.appendChild(btn);
+      }
+    }
+
+    function createHorizontalTableButton(table) {
+      const vacant = getTableVacantCount(table.id);
+      const status = getTableStatus(vacant, table.cap);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `table-card table-h status-${status}`;
+      btn.setAttribute("data-status", status);
+      btn.setAttribute("aria-label", `${table.id}（${table.cap}人席）空き${vacant}席`);
+
+      const label = document.createElement("span");
+      label.className = "t-label-h";
+      label.textContent = `${table.id}(${table.cap}席)`;
+
+      const vacantRow = document.createElement("span");
+      vacantRow.className = "t-vacant-row";
+
+      const sub = document.createElement("span");
+      sub.className = "t-vacant-sub";
+      sub.textContent = "空";
+
+      const num = document.createElement("span");
+      num.className = "vacant-num";
+      num.textContent = String(vacant);
+
+      vacantRow.appendChild(sub);
+      vacantRow.appendChild(num);
+      btn.appendChild(label);
+      btn.appendChild(vacantRow);
+
+      btn.addEventListener("click", () => openModal(table.id));
+      return btn;
+    }
+
+    function renderHorizontalTables() {
+      const grid = document.getElementById("horizontalGrid");
+      grid.innerHTML = "";
+
+      // A列（5卓）
+      ["A1", "A2", "A3", "A4", "A5"].forEach(id => {
+        grid.appendChild(createHorizontalTableButton(TABLE_MAP[id]));
+      });
+
+      // B列（4卓 + 空白1列）
+      ["B1", "B2", "B3", "B4"].forEach(id => {
+        grid.appendChild(createHorizontalTableButton(TABLE_MAP[id]));
+      });
+      grid.appendChild(document.createElement("div"));
+
+      // C列（3卓 + 柱「×」・箸）
+      ["C1", "C2", "C3"].forEach(id => {
+        grid.appendChild(createHorizontalTableButton(TABLE_MAP[id]));
+      });
+
+      const extraCell = document.createElement("div");
+      extraCell.className = "c-extra-cell";
+      extraCell.style.gridColumn = "span 2";
+
+      const pillar = document.createElement("div");
+      pillar.className = "pillar-box";
+      pillar.textContent = "×";
+      pillar.setAttribute("aria-label", "柱");
+
+      const hashi = document.createElement("div");
+      hashi.className = "hashi-box";
+      hashi.textContent = "箸";
+
+      extraCell.appendChild(pillar);
+      extraCell.appendChild(hashi);
+      grid.appendChild(extraCell);
+    }
+
+    function createVerticalTableButton(table) {
+      const vacant = getTableVacantCount(table.id);
+      const status = getTableStatus(vacant, table.cap);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `table-card table-v status-${status}`;
+      btn.setAttribute("data-status", status);
+      btn.setAttribute("aria-label", `${table.id}（${table.cap}人席）空き${vacant}席`);
+
+      const center = document.createElement("div");
+      center.className = "v-center";
+
+      const idEl = document.createElement("span");
+      idEl.className = "v-id";
+      idEl.textContent = table.id;
+
+      const capEl = document.createElement("span");
+      capEl.className = "v-cap";
+      capEl.textContent = `${table.cap}人`;
+
+      const lblEl = document.createElement("span");
+      lblEl.className = "v-vacant-lbl";
+      lblEl.textContent = "空き";
+
+      const numEl = document.createElement("span");
+      numEl.className = "vacant-num";
+      numEl.textContent = String(vacant);
+
+      center.appendChild(idEl);
+      center.appendChild(capEl);
+      center.appendChild(lblEl);
+      center.appendChild(numEl);
+      btn.appendChild(center);
+
+      btn.addEventListener("click", () => openModal(table.id));
+      return btn;
+    }
+
+    function renderVerticalTables() {
+      const rowD = document.getElementById("rowD");
+      const rowE = document.getElementById("rowE");
+      rowD.innerHTML = "";
+      rowE.innerHTML = "";
+
+      ["D1", "D2", "D3", "D4"].forEach(id => {
+        rowD.appendChild(createVerticalTableButton(TABLE_MAP[id]));
+      });
+      ["E1", "E2", "E3", "E4"].forEach(id => {
+        rowE.appendChild(createVerticalTableButton(TABLE_MAP[id]));
+      });
+    }
+
+    function updateAll() {
+      try {
+        updateSummary();
+        renderCounter();
+        renderHorizontalTables();
+        renderVerticalTables();
+        if (activeTableId) {
+          renderModalContent(activeTableId);
+        }
+      } catch (err) {
+        console.error("画面更新エラー:", err);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 手動テストボタン操作（完全手動デモモード）
+    // -------------------------------------------------------------------------
+    function applyRandomSample() {
+      for (let i = 1; i <= COUNTER_TOTAL; i++) {
+        seatState[String(i)] = Math.random() < 0.45;
+      }
+      TABLES.forEach(t => {
+        for (let i = 1; i <= t.cap; i++) {
+          seatState[`${t.id}-${i}`] = Math.random() < 0.45;
+        }
+      });
+      updateAll();
+    }
+
+    function setAllSeats(occupied) {
+      const val = Boolean(occupied);
+      for (let i = 1; i <= COUNTER_TOTAL; i++) {
+        seatState[String(i)] = val;
+      }
+      TABLES.forEach(t => {
+        for (let i = 1; i <= t.cap; i++) {
+          seatState[`${t.id}-${i}`] = val;
+        }
+      });
+      updateAll();
+    }
+
+    function setTableSeats(tableId, occupied) {
+      const t = TABLE_MAP[tableId];
+      if (!t) return;
+      const val = Boolean(occupied);
+      for (let i = 1; i <= t.cap; i++) {
+        seatState[`${tableId}-${i}`] = val;
+      }
+      updateAll();
+    }
+
+    // -------------------------------------------------------------------------
+    // テーブル詳細モーダル（木目調テーブル）
+    // -------------------------------------------------------------------------
+    function createSeatPillElement(tableId, seatNum) {
+      const key = `${tableId}-${seatNum}`;
+      const isOccupied = Boolean(seatState[key]);
+      const stateText = isOccupied ? "occupied" : "vacant";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `seat-pill ${stateText}`;
+      btn.setAttribute("data-seat", stateText);
+
+      const idSpan = document.createElement("span");
+      idSpan.className = "seat-pill-id";
+      idSpan.textContent = key;
+
+      const stateSpan = document.createElement("span");
+      stateSpan.className = "seat-pill-state";
+      stateSpan.textContent = isOccupied ? "在席" : "空席";
+
+      btn.appendChild(idSpan);
+      btn.appendChild(stateSpan);
+
+      btn.addEventListener("click", () => {
+        if (FIREBASE_DB_URL) return;
+        seatState[key] = !seatState[key];
+        updateAll();
+      });
+
+      return btn;
+    }
+
+    function renderModalContent(tableId) {
+      const t = TABLE_MAP[tableId];
+      if (!t) return;
+
+      const vacant = getTableVacantCount(tableId);
+      const tableStatus = getTableStatus(vacant, t.cap);
+      const maxRun = getMaxConsecutiveVacant(tableId);
+
+      document.getElementById("modalTitle").textContent = `${t.id} テーブル（${t.cap}人掛け）`;
+
+      const badgesEl = document.getElementById("modalBadges");
+      badgesEl.innerHTML = "";
+
+      const vacantBadge = document.createElement("span");
+      vacantBadge.className = `status-badge badge-${tableStatus}`;
+      vacantBadge.setAttribute("data-status", tableStatus);
+      vacantBadge.textContent = `空き ${vacant} / ${t.cap}席`;
+      badgesEl.appendChild(vacantBadge);
+
+      const runBadge = document.createElement("span");
+      const runStatus = maxRun >= 2 ? "green" : (vacant > 0 ? "yellow" : "red");
+      runBadge.className = `status-badge badge-${runStatus}`;
+      runBadge.setAttribute("data-status", runStatus);
+      runBadge.textContent = maxRun >= 2
+        ? `並び最大 ${maxRun}席`
+        : (vacant === 1 ? "1席のみ空き" : "並び席なし");
+      badgesEl.appendChild(runBadge);
+
+      const stage = document.getElementById("modalStage");
+      stage.innerHTML = "";
+      const half = t.cap / 2;
+
+      const topLabel = document.createElement("div");
+      topLabel.className = "dir-label";
+      topLabel.textContent = "▲ カウンター側";
+
+      const bottomLabel = document.createElement("div");
+      bottomLabel.className = "dir-label";
+      bottomLabel.textContent = "▼ 出入口側";
+
+      if (t.orient === "h") {
+        const topRow = document.createElement("div");
+        topRow.className = `h-seat-row cols-${half}`;
+        for (let i = 1; i <= half; i++) {
+          topRow.appendChild(createSeatPillElement(tableId, i));
+        }
+
+        const woodBar = document.createElement("div");
+        woodBar.className = "wood-bar-h";
+        woodBar.textContent = `${t.id} テーブル`;
+
+        const bottomRow = document.createElement("div");
+        bottomRow.className = `h-seat-row cols-${half}`;
+        for (let i = half + 1; i <= t.cap; i++) {
+          bottomRow.appendChild(createSeatPillElement(tableId, i));
+        }
+
+        stage.appendChild(topLabel);
+        stage.appendChild(topRow);
+        stage.appendChild(woodBar);
+        stage.appendChild(bottomRow);
+        stage.appendChild(bottomLabel);
+      } else {
+        const grid = document.createElement("div");
+        grid.className = "v-modal-grid";
+
+        const leftCol = document.createElement("div");
+        leftCol.className = "v-seat-col";
+        for (let i = 1; i <= half; i++) {
+          leftCol.appendChild(createSeatPillElement(tableId, i));
+        }
+
+        const woodBar = document.createElement("div");
+        woodBar.className = "wood-bar-v";
+        woodBar.textContent = `${t.id} テーブル`;
+
+        const rightCol = document.createElement("div");
+        rightCol.className = "v-seat-col";
+        for (let i = half + 1; i <= t.cap; i++) {
+          rightCol.appendChild(createSeatPillElement(tableId, i));
+        }
+
+        grid.appendChild(leftCol);
+        grid.appendChild(woodBar);
+        grid.appendChild(rightCol);
+
+        stage.appendChild(topLabel);
+        stage.appendChild(grid);
+        stage.appendChild(bottomLabel);
+      }
+
+      document.getElementById("modalHint").textContent = FIREBASE_DB_URL
+        ? "※現在はYOLOリアルタイム連携中です（自動で最新状態に更新されます）。"
+        : "※各座席をタップするとデモ用に空席／在席を切り替えられます。";
+
+      const actionsEl = document.getElementById("modalActions");
+      actionsEl.innerHTML = "";
+      if (FIREBASE_DB_URL) {
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "btn-ctrl";
+        closeBtn.style.gridColumn = "span 2";
+        closeBtn.textContent = "閉じる";
+        closeBtn.addEventListener("click", closeModal);
+        actionsEl.appendChild(closeBtn);
+      } else {
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.className = "btn-ctrl btn-primary";
+        clearBtn.textContent = "この卓を全空席にする";
+        clearBtn.addEventListener("click", () => setTableSeats(tableId, false));
+
+        const fillBtn = document.createElement("button");
+        fillBtn.type = "button";
+        fillBtn.className = "btn-ctrl";
+        fillBtn.textContent = "この卓を全満席にする";
+        fillBtn.addEventListener("click", () => setTableSeats(tableId, true));
+
+        actionsEl.appendChild(clearBtn);
+        actionsEl.appendChild(fillBtn);
+      }
+    }
+
+    function openModal(tableId) {
+      if (!TABLE_MAP[tableId]) return;
+      activeTableId = tableId;
+      renderModalContent(tableId);
+      document.getElementById("seatModal").classList.add("open");
+    }
+
+    function closeModal() {
+      activeTableId = null;
+      document.getElementById("seatModal").classList.remove("open");
+    }
+
+    document.getElementById("seatModal").addEventListener("click", (e) => {
+      if (e.target === e.currentTarget) {
+        closeModal();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && activeTableId) {
+        closeModal();
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // 曜日・時間帯別の混雑予測グラフ描画
+    // -------------------------------------------------------------------------
+    function getForecastBarColor(pct) {
+      if (pct >= 80) return "#EF4444";
+      if (pct >= 50) return "#F59E0B";
+      return "#22C55E";
+    }
+
+    function renderForecast(dayKey) {
+      const selectedDay = FORECAST_DATA[dayKey] ? dayKey : "mon";
+      const values = FORECAST_DATA[selectedDay];
+
+      document.querySelectorAll("#dayTabs .day-tab").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.day === selectedDay);
+      });
+
+      const container = document.getElementById("chartBars");
+      container.innerHTML = "";
+
+      values.forEach(pct => {
+        const col = document.createElement("div");
+        col.className = "bar-col";
+
+        const pctLabel = document.createElement("div");
+        pctLabel.className = "bar-pct";
+        pctLabel.textContent = `${pct}%`;
+
+        const rect = document.createElement("div");
+        rect.className = "bar-rect";
+        rect.style.height = `${Math.max(8, Math.round(pct * 0.96))}px`;
+        rect.style.backgroundColor = getForecastBarColor(pct);
+
+        col.appendChild(pctLabel);
+        col.appendChild(rect);
+        container.appendChild(col);
+      });
+    }
+
+    document.getElementById("dayTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".day-tab");
+      if (!btn || !btn.dataset.day) return;
+      renderForecast(btn.dataset.day);
+    });
+
+    // -------------------------------------------------------------------------
+    // 通常メニュー（一部表示＋アコーディオン）＆公式Xリンク
+    // -------------------------------------------------------------------------
+    /**
+     * メニュー1行分のDOM要素を生成する（textContent使用で安全に描画）
+     */
+    function createMenuRowElement(item) {
+      const row = document.createElement("div");
+      row.className = "menu-row";
+
+      const nameWrap = document.createElement("div");
+      nameWrap.className = "menu-name-wrap";
+
+      if (item.category) {
+        const cat = document.createElement("span");
+        cat.className = "menu-cat";
+        cat.textContent = item.category;
+        nameWrap.appendChild(cat);
+      }
+
+      const name = document.createElement("span");
+      name.className = "menu-name";
+      name.textContent = item.name;
+      nameWrap.appendChild(name);
+
+      const price = document.createElement("div");
+      price.className = "menu-price";
+      price.textContent = item.price;
+
+      row.appendChild(nameWrap);
+      row.appendChild(price);
+      return row;
+    }
+
+    /**
+     * 開閉ボタンの表示テキストとARIA状態を更新する
+     */
+    function updateRegularMenuToggleLabel(isExpanded, hiddenCount) {
+      const btn = document.getElementById("regularMenuToggle");
+      const label = document.getElementById("regularMenuToggleText");
+      btn.setAttribute("aria-expanded", String(isExpanded));
+      label.textContent = isExpanded
+        ? "折りたたむ"
+        : `すべて表示（あと${hiddenCount}品）`;
+    }
+
+    function renderMenuAndXLinks() {
+      const previewList = document.getElementById("regularMenuList");
+      const extraPanel = document.getElementById("regularMenuExtraPanel");
+      const body = document.getElementById("regularMenuBody");
+      const toggleBtn = document.getElementById("regularMenuToggle");
+
+      previewList.innerHTML = "";
+      extraPanel.innerHTML = "";
+
+      const previewCount = Math.max(0, REGULAR_MENU_PREVIEW_COUNT);
+      const previewItems = REGULAR_MENU.slice(0, previewCount);
+      const extraItems = REGULAR_MENU.slice(previewCount);
+
+      previewItems.forEach(item => {
+        previewList.appendChild(createMenuRowElement(item));
+      });
+      extraItems.forEach(item => {
+        extraPanel.appendChild(createMenuRowElement(item));
+      });
+
+      document.getElementById("regularMenuCount").textContent = `全${REGULAR_MENU.length}品`;
+
+      if (extraItems.length > 0) {
+        toggleBtn.hidden = false;
+        body.classList.remove("no-toggle");
+        extraPanel.classList.remove("open");
+        updateRegularMenuToggleLabel(false, extraItems.length);
+      } else {
+        toggleBtn.hidden = true;
+        body.classList.add("no-toggle");
+        extraPanel.classList.remove("open");
+      }
+
+      document.getElementById("xLinkBtn").href = CAFETERIA_X_URL;
+      document.getElementById("xLinkBtnText").textContent =
+        `𝕏 学食公式X（@${CAFETERIA_X_HANDLE}）を見る`;
+    }
+
+    function toggleRegularMenu() {
+      const btn = document.getElementById("regularMenuToggle");
+      const extraPanel = document.getElementById("regularMenuExtraPanel");
+      const hiddenCount = extraPanel.children.length;
+      if (hiddenCount === 0) return;
+
+      const nextExpanded = btn.getAttribute("aria-expanded") !== "true";
+      extraPanel.classList.toggle("open", nextExpanded);
+      updateRegularMenuToggleLabel(nextExpanded, hiddenCount);
+    }
+
+    // -------------------------------------------------------------------------
+    // 表示タブ切替（食堂マップ／食堂メニュー／混雑予想）
+    // -------------------------------------------------------------------------
+    function switchViewTab(tabName) {
+      document.querySelectorAll("#viewTabs .view-tab").forEach(btn => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-selected", String(isActive));
+        btn.tabIndex = isActive ? 0 : -1;
+      });
+
+      document.querySelectorAll(".tab-panel").forEach(panel => {
+        const isActive = panel.id === `panel-${tabName}`;
+        panel.classList.toggle("active", isActive);
+      });
+    }
+
+    document.getElementById("viewTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".view-tab");
+      if (!btn || !btn.dataset.tab) return;
+      switchViewTab(btn.dataset.tab);
+    });
+
+    // -------------------------------------------------------------------------
+    // Firebase Realtime Database 連携（URL設定時のみ1秒ごとに同期）
+    // -------------------------------------------------------------------------
+    async function syncFromFirebase() {
+      if (!FIREBASE_DB_URL) return;
+      try {
+        const res = await fetch(`${FIREBASE_DB_URL}/seats.json`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data) return;
+
+        Object.keys(seatState).forEach(key => {
+          if (typeof data[key] === "boolean") {
+            seatState[key] = data[key];
+          }
+        });
+        updateAll();
+      } catch (err) {
+        console.error("Firebase同期エラー:", err);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 起動処理（デモモードでは自動更新setIntervalは絶対に動かさない）
+    // -------------------------------------------------------------------------
+    renderMenuAndXLinks();
+    loadInitialSample();
+    updateAll();
+    renderForecast("mon");
+
+    if (FIREBASE_DB_URL) {
+      document.getElementById("modeBadge").classList.add("live");
+      document.getElementById("modeText").textContent = "YOLOリアルタイム連携中";
+      document.getElementById("demoControls").style.display = "none";
+      syncFromFirebase();
+      setInterval(syncFromFirebase, YOLO_INTERVAL_MS);
+    }
+  </script>
+</body>
+</html>
